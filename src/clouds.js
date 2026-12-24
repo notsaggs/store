@@ -124,6 +124,11 @@ export class Clouds {
     for (let i = 0; i < n; i++) { p.u.uZ.value = (i + .5) / n; this.r.setRenderTarget(rt, i); this.r.render(p.scene, cam) }
     this.r.setRenderTarget(null); return rt
   }
+  // hand the shaders to the driver early, so it compiles them while the rest is prepared
+  warm() {
+    const { r } = this; r.setRenderTarget(this.cur); const a = [this.march, this.blend].map(p => r.compileAsync(p.scene, cam))
+    r.setRenderTarget(null); return Promise.all([...a, ...[this.back, this.front].map(p => r.compileAsync(p.scene, cam))])
+  }
   resize(w, h) {
     this.w = w; this.h = h; const W = Math.max(64, Math.round(w * this.scale)), H = Math.max(64, Math.round(h * this.scale))
     if (this.cur && this.cur.width === W && this.cur.height === H) return

@@ -9,6 +9,7 @@ import { products } from './data.js'
 const { clamp, lerp, smoothstep: ss } = THREE.MathUtils
 const sat = x => clamp(x, 0, 1)
 const root = document.documentElement
+export const frame = () => new Promise(r => document.hidden ? setTimeout(r, 16) : requestAnimationFrame(r))
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 export const touch = matchMedia('(pointer: coarse)').matches
 const small = matchMedia('(max-width: 820px)').matches || matchMedia('(pointer: coarse)').matches
@@ -23,19 +24,26 @@ export class Stage {
     if (touch) addEventListener('scroll', () => { this.moving = performance.now() }, { passive: true })
     addEventListener('pointermove', e => e.pointerType === 'mouse' && this.mouse.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1), { passive: true })
   }
-  async load() {
-    const { r } = this
-    this.tile = noiseTile(small ? 256 : 512); this.clouds = new Clouds(r, this.tile); this.env = new Env(r, this.tile)
-    this.cam = new THREE.PerspectiveCamera(35, 1, .1, 300); this.sceneL = new THREE.Scene()
-    const [logo, geo] = await Promise.all([makeLogo(), teeGeometry()]); this.logo = logo; this.geo = geo; this.sceneL.add(logo.group)
-    const s = this.sceneT = new THREE.Scene(); this.camT = new THREE.PerspectiveCamera(24, 1, .5, 120)
+  // only what the first screen needs: sky, clouds and logo. The tees follow in loadTees()
+  async load(step = () => {}) {
+    const { r } = this, logo = makeLogo(); logo.catch(() => {})
+    this.tile = noiseTile(small ? 256 : 512); await step(.3)
+    this.clouds = new Clouds(r, this.tile); this.cam = new THREE.PerspectiveCamera(35, 1, .1, 300); this.sceneL = new THREE.Scene(); setHour(this.base); this.applyTier(); this.resize()
+    const sky3d = this.clouds.warm(); await step(.45)
+    this.env = new Env(r, this.tile); this.env.update()
+    const s = this.sceneT = new THREE.Scene(); this.camT = new THREE.PerspectiveCamera(24, 1, .5, 120); this.sceneL.environment = s.environment = this.env.texture; await step(.6)
     this.key = new THREE.DirectionalLight('#fff', 2.6); this.key.position.set(-7, 6.5, 4.5); this.fill = new THREE.DirectionalLight('#fff', .5); this.fill.position.set(6, 1, 7); this.rim = new THREE.DirectionalLight('#fff', 1.6); this.rim.position.set(5, 5, -8); s.add(this.key, this.fill, this.rim)
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { a: { value: .3 } }, vertexShader: 'varying vec2 u; void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform float a; void main(){float d=length(u);gl_FragColor=vec4(.05,.10,.2,a*pow(max(0.,1.-d),1.7));}' })); s.add(this.blob)
-    setHour(this.base); this.applyTier(); this.resize()
+    this.logo = await logo; this.sceneL.add(this.logo.group); await step(.85)
+    await Promise.all([sky3d, r.compileAsync(this.sceneL, this.cam)]); await step(1)
   }
+  loadTees() { return this.geo ??= teeGeometry() }
   async addView(el, product, kind) {
-    const mat = await teeMaterial(product, this.tile, sky.mist), mesh = new THREE.Mesh(this.geo, mat); mesh.visible = false; mesh.frustumCulled = false; this.sceneT.add(mesh)
-    const v = { el, p: product, kind, mesh, mat, yaw: 0, pitch: 0, vy: 0, zoom: 1, ph: products.indexOf(product) * 1.3, drag: false, alive: 0 }
+    const [geo, mat] = await Promise.all([this.loadTees(), teeMaterial(product, this.tile, sky.mist)]), mesh = new THREE.Mesh(geo, mat); mesh.visible = false; mesh.frustumCulled = false; this.sceneT.add(mesh)
+    const v = { el, p: product, kind, mesh, mat, yaw: 0, pitch: 0, vy: 0, zoom: 1, ph: products.indexOf(product) * 1.3, drag: false, born: 0 }
+    // textures and shaders go up one per frame, so the sky never stutters while tees arrive
+    for (const k of ['tFront', 'tBack', 'tLabel']) { const t = mat.userData.u[k].value; if (!t.userData.up) { t.userData.up = true; if (t.image) this.r.initTexture(t); await frame() } }
+    await this.r.compileAsync(this.sceneT, this.camT);
     if (el) this.grab(el, () => v)
     this.views.add(v); return v
   }
@@ -74,7 +82,7 @@ export class Stage {
     const hero = this.hero = sat(y / (a.shop - vh * .55)), shop = sat((y - a.shop) / (this.shopH - vh))
     const wd = ss((y + vh - a.drop) / vh, .0, .95), wc = ss((y + vh - a.cat) / vh, .05, .75), we = ss((y - a.end) / vh, -.28, .8)
     if (this.running && y < vh * .6 && !this.room) { const g = this.base; this.base = wrap(g + dt * (g > 17.2 && g < 19.8 || g > 5 && g < 7 ? .075 : g > 21.5 || g < 4 ? .42 : .22)) }
-    if (this.intro < 1) this.intro = Math.min(1, this.intro + dt / 2.6)
+    if (this.intro < 1) this.intro = Math.min(1, this.intro + dt / 2.1)
     const inn = 1 - (1 - this.intro) ** 3
     let h = this.base; if (h > 8 && h < 18.4) h += Math.min(18.4 - h, 3) * ss(shop, .1, 1)
     let d = 22.4 - h; if (d > 12) d -= 24; if (d < -12) d += 24
@@ -119,7 +127,7 @@ export class Stage {
   pose(v, b, t) {
     const e = calm ? 0 : (b.top + b.height / 2 - this.h / 2) / this.h
     v.mesh.position.set(0, calm ? 0 : Math.sin(t * .8 + v.ph) * .07, 0); v.mesh.rotation.set(v.pitch + e * .22, v.yaw + Math.sin(t * .35 + v.ph) * (calm ? 0 : .06) + e * (v.kind === 'room' ? 0 : 1.5), 0)
-    v.mat.userData.u.uFog.value = v.kind === 'room' ? 1 - this.room : v.kind === 'ghost' ? .72 : 0
+    v.mat.userData.u.uFog.value = Math.max(1 - v.born, v.kind === 'room' ? 1 - this.room : v.kind === 'ghost' ? .72 : 0)
   }
   rest(v) { if (!v.drag) { v.yaw = 0; v.pitch = 0; v.vy = 0; v.goal = null } }
   // Phones scroll the page on their own thread, so a tee drawn on the fixed canvas would trail behind its text.
@@ -151,14 +159,20 @@ export class Stage {
     }
     const o = this.orbit; if (o && !this.room) {
       const b = o.el.getBoundingClientRect(); if (b.bottom > 0 && b.top < this.h) {
-        const N = o.views.length, x = this.shop * (N - 1), i = Math.min(N - 2, Math.floor(x)), f = this.f = i + ss(x - i, .24, .76), near = Math.round(f)
+        const N = o.views.length, x = this.shop * (N - 1), i = Math.min(N - 2, Math.floor(x)), f = this.f = touch ? i + ss(x - i, .24, .76) : this.glide(x, dt), near = Math.round(f)
         const enter = calm ? 0 : sat(b.top / this.h), leave = calm ? 0 : sat(-(b.bottom - this.h) / this.h), list = []
         o.views.forEach((v, j) => { this.move(v, dt); const q = j - f + enter * .6 - leave * .5, th = q * 1.02; v.mesh.visible = false; if (Math.abs(q) > 1.25) { if (j !== near) { v.yaw = v.pitch = v.vy = 0; v.goal = null } return }
-          v.mesh.position.set(q * .9, -Math.sin(th) * 9.2 + (calm ? 0 : Math.sin(t * .8 + v.ph) * .08), Math.cos(th) * 9.2 - 9.2); v.mesh.rotation.set(v.pitch + q * .5, v.yaw + q * 3.1 + (calm ? 0 : Math.sin(t * .35) * .07) + .16, q * -.12); v.mat.userData.u.uFog.value = sat((Math.abs(q) - .1) * (small ? 1.7 : 1)) * (small ? .93 : .82); list.push(v.mesh) })
+          v.mesh.position.set(q * .9, -Math.sin(th) * 9.2 + (calm ? 0 : Math.sin(t * .8 + v.ph) * .08), Math.cos(th) * 9.2 - 9.2); v.mesh.rotation.set(v.pitch + q * .5, v.yaw + q * 3.1 + (calm ? 0 : Math.sin(t * .35) * .07) + .16, q * -.12); v.mat.userData.u.uFog.value = Math.max(1 - v.born, sat((Math.abs(q) - .1) * (small ? 1.7 : 1)) * (small ? .93 : .82)); list.push(v.mesh) })
         this.shoot(b, list, small ? .98 : .84, { kind: 'orbit' }, Math.abs(f - near) * 2 + enter + leave); const rest = near === 0 && Math.abs(f) + enter + leave < .12; if (rest !== o.rest) { o.rest = rest; o.el.parentElement.classList.toggle('rest', rest) } if (near !== o.active) { o.active = near; o.change(near) } } }
     r.setScissorTest(false)
   }
+  // mouse wheel: tees never stop dead. The turn eases off around each one and flows into the next
+  glide(x, dt) {
+    const i = Math.floor(x), u = x - i, to = i + u - Math.sin(u * 2 * Math.PI) / (2 * Math.PI) * .68
+    this.g ??= to; return this.g = calm || Math.abs(to - this.g) > 1.2 ? to : lerp(this.g, to, 1 - Math.exp(-dt * 11))
+  }
   move(v, dt) {
+    v.born = Math.min(1, v.born + dt * 2)
     if (v.goal != null) { v.yaw = lerp(v.yaw, v.goal, 1 - Math.exp(-dt * 7)); if (Math.abs(v.goal - v.yaw) < .002) v.goal = null }
     if (!v.drag) { v.yaw += v.vy * dt; v.vy *= Math.exp(-dt * 2.6); v.pitch *= Math.exp(-dt * 2.2) }
   }
@@ -181,7 +195,7 @@ export class Stage {
     r.setClearColor('#f0f6fb', 1); r.setScissorTest(false); setHour(keep); this.env.hour = -99; return c.toDataURL('image/webp', .9)
   }
   governor(dt) {
-    if (this.tier !== 'auto' || document.hidden || this.time < 4) return
+    if (this.tier !== 'auto' || document.hidden || !this.settled || this.time < this.settled) return
     this.slow = dt > .024 ? this.slow + 1 : Math.max(0, this.slow - .6)
     if (this.slow > (touch ? 24 : 45) && this.level < (touch ? 3 : 2)) { this.level++; this.slow = 0; this.applyTier(); this.resize() }
   }

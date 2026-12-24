@@ -8,10 +8,11 @@ export async function makeLogo() {
   const [meta, buf] = await load('logo'), group = new THREE.Group(), letters = []
   const mat = new THREE.MeshPhysicalMaterial({ color: '#eef3f9', metalness: 1, roughness: .055, envMapIntensity: 1.12, clearcoat: .6, clearcoatRoughness: .02 })
   for (const m of meta) {
-    const g = new THREE.BufferGeometry(); let o = m.offset
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, o, m.verts * 3), 3)); o += m.verts * 12
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(buf, o, m.verts * 3), 3)); o += m.verts * 12
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, o, m.index), 1))
+    // stored as 16-bit steps between neighbours (see pack() in tools/build_logo.py)
+    const g = new THREE.BufferGeometry(), n = m.verts, d = new Int16Array(buf, m.offset, n * 6), di = new Int32Array(buf, m.offset + n * 12, m.index), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), idx = new Uint32Array(m.index)
+    for (let c = 0; c < 6; c++) for (let i = 0, v = 0, a = c < 3 ? pos : nor, k = c < 3 ? 4000 : 8000; i < n; i++) { v += d[c * n + i]; a[i * 3 + c % 3] = v / k }
+    for (let i = 0, v = 0; i < m.index; i++) idx[i] = v += di[i]
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1))
     const mesh = new THREE.Mesh(g, mat); mesh.position.fromArray(m.center); mesh.scale.z = 1.35
     letters.push({ mesh, home: mesh.position.clone(), fly: FLY[m.name], axis: new THREE.Vector3(...FLY[m.name][3]).normalize(), ph: letters.length * 1.7 }); group.add(mesh)
   }

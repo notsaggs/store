@@ -1,9 +1,10 @@
 import Lenis from 'lenis'
-import { Stage, calm, touch } from './stage.js'
+import { Stage, calm, touch, frame } from './stage.js'
 import { $, buildPage, buildDrop, buildCatalog, tickDrop, detailHtml, wire, thumbs } from './ui.js'
 import { products } from './data.js'
 import { phase, sky, wrap } from './hours.js'
 import { scrollbar } from './scrollbar.js'
+import { art } from './tee.js'
 
 const root = document.documentElement
 history.scrollRestoration = 'manual'
@@ -25,16 +26,27 @@ $('#detail').addEventListener('click', e => { if (e.target.closest('[data-close]
 $('#detail').addEventListener('close', () => { root.classList.remove('in-room'); if (stage) { stage.roomOpen = false; if (room) { stage.drop(room); room = null } } })
 wire({ openDetail, scrollTo, hold: on => on ? lenis?.stop() : lenis?.start() })
 
-async function start() {
-  stage = new Stage($('#gl')); await stage.load()
-  const mount = async (sel, kind) => { for (const a of document.querySelectorAll(sel)) { const p = products.find(p => p.id === a.dataset.tee), v = await stage.addView($('.view', a), p, kind); if (kind !== 'ghost') v.onpick = () => openDetail(p) } }
-  const orbitEl = $('#orbit-pin .view'), sheets = [...document.querySelectorAll('.sheet')], idx = [...document.querySelectorAll('.index button')]
-  const views = await Promise.all(line.map(p => stage.addView(null, p, 'orbit'))); views.forEach(v => v.onpick = () => openDetail(v.p))
+// tees load while the visitor looks at the sky: the carousel first, then the drop and the catalog
+async function tees(sheets, idx) {
+  // downloads start now, but the heavy setup waits for the opening to finish (or for the first scroll) so the letters land smoothly
+  stage.loadTees().catch(() => {}); for (const p of products) { art(p.front.art); art(p.back.art) }
+  while (stage.intro < 1 && scrollY < 4 && !stage.roomOpen) await frame()
+  const orbitEl = $('#orbit-pin .view'), views = []; for (const p of line) { const v = await stage.addView(null, p, 'orbit'); v.onpick = () => openDetail(p); views.push(v) }
   stage.orbit = { el: orbitEl, views, active: 0, change(i) { sheets.forEach((s, k) => { s.inert = k !== i; s.style.setProperty('--d', k < i ? -1 : 1) }); idx.forEach((b, k) => b.setAttribute('aria-current', k === i)); orbitEl.setAttribute('aria-label', `${line[i].name}. Drag or use the left and right arrow keys to turn it.`) } }
   stage.grab(orbitEl, () => views[stage.orbit.active]); orbitEl.addEventListener('pointermove', () => orbitEl.classList.contains('used') && $('#orbit-pin').classList.add('used'))
+  for (const [sel, kind] of [['#drop-pair [data-tee]', 'pair'], ['#grid [data-tee], #archive .grid:not(.ghosts) [data-tee]', 'grid'], ['#archive .ghosts [data-tee]', 'ghost']])
+    for (const a of document.querySelectorAll(sel)) { const p = products.find(p => p.id === a.dataset.tee), v = await stage.addView($('.view', a), p, kind); if (kind !== 'ghost') v.onpick = () => openDetail(p) }
+  stage.settled = stage.time + 1
+  // cart and search pictures are the files in public/posters; a product without one gets its picture from the 3D tee
+  for (const v of stage.views) if (v.kind !== 'ghost' && v.kind !== 'room') { const i = new Image(); i.src = thumbs[v.p.id]; await i.decode().catch(async () => { await frame(); thumbs[v.p.id] = stage.still(v) }) }
+}
+
+async function start() {
+  // the bar on the loading logo moves with the real work; the pause lets the browser paint it
+  const step = async p => { root.style.setProperty('--load', p); await frame() }
+  await step(.12); await frame(); stage = new Stage($('#gl')); await stage.load(step)
+  const sheets = [...document.querySelectorAll('.sheet')], idx = [...document.querySelectorAll('.index button')]
   const jump = i => scrollTo(stage.at.shop + (stage.shopH - stage.vh) * i / (line.length - 1)); idx.forEach((b, i) => b.addEventListener('click', () => jump(i)))
-  await Promise.all([mount('#drop-pair [data-tee]', 'pair'), mount('#grid [data-tee], #archive .grid:not(.ghosts) [data-tee]', 'grid'), mount('#archive .ghosts [data-tee]', 'ghost')])
-  for (const v of stage.views) if (v.kind !== 'orbit') thumbs[v.p.id] = stage.still(v); for (const v of views) thumbs[v.p.id] ??= stage.still(v)
 
   // sky clock
   const hour = $('#hour'), sun = $('#sun'), out = $('#time'), play = $('#play'), wave = h => 30 - Math.sin((h - 6) / 24 * 2 * Math.PI) * 22
@@ -49,10 +61,12 @@ async function start() {
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => stage.resize(), 60) }); new ResizeObserver(() => stage.measure()).observe(document.body)
   let last = performance.now()
   const loop = now => { const dt = (now - last) / 1000; last = now; lenis?.raf(now); if (room?.zoomTo) room.zoom += (room.zoomTo - room.zoom) * Math.min(1, dt * 5); stage.frame(dt); if (scrollY < innerHeight) clock(); requestAnimationFrame(loop) }
-  await document.fonts?.ready; stage.measure(); loop(last); root.classList.remove('boot')
+  await document.fonts?.ready; stage.measure(); stage.frame(.001); await frame(); last = performance.now(); loop(last); root.classList.remove('boot')
+  tees(sheets, idx).catch(fail)
   if (location.hash.length > 1 && $(location.hash)) scrollTo(location.hash)
   if (import.meta.env.DEV) { window.stage = stage; window.goTo = y => { lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : window.scrollTo(0, y) } }
 }
-start().catch(e => { console.error(e); stage = null; root.classList.remove('boot', 'in-room'); root.classList.add('no-gl'); root.dataset.tone = 'dark' })
+const fail = e => { console.error(e); stage = null; root.classList.remove('boot', 'in-room'); root.classList.add('no-gl'); root.dataset.tone = 'dark' }
+start().catch(fail)
 
 let open = tickDrop(); setInterval(() => { const o = tickDrop(); if (open && !o) location.reload(); open = o }, 1000)

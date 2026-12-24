@@ -43,10 +43,14 @@ def build(contours):
     Hs=np.where(d>0,H,d*2.2); w=np.clip((d-3)/6,0,1); Hs=nd.gaussian_filter(Hs,1.4)*(1-w)+nd.gaussian_filter(Hs,4)*w; gy,gx=np.gradient(Hs); sm=lambda a:nd.map_coordinates(a,(q[:,1],q[:,0]),order=1)*S
     A=np.c_[-sm(gx),sm(gy),np.ones(n)]; ds=nd.gaussian_filter(d,3.5); dy,dx=np.gradient(ds); e=lv<7; gd=np.c_[sm(dx),-sm(dy)]; gd/=np.linalg.norm(gd,axis=1,keepdims=True)+1e-9; sl=(height(lv[e]+.25)-height(np.maximum(lv[e]-.25,0)))/.5; A[e]=np.c_[-gd[e]*sl[:,None],np.ones(e.sum())]; A[:nb,2]=.05; A/=np.linalg.norm(A,axis=1,keepdims=True); N[:n]=A; Bk=A[nb:].copy(); Bk[:,2]*=-1; N[n:]=Bk; N[:nb,2]=0; N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-12
     return V,N,F
+def pack(V,N,F):
+    """position and normal as 16-bit steps from the previous vertex: half the download, no visible loss"""
+    q=np.c_[np.round(V*4000),np.round(N*8000)].astype('<i2'); d=np.diff(q,axis=0,prepend=np.zeros((1,6),'<i2')).astype('<i2').T
+    return d.tobytes()+np.diff(F.ravel().astype('<i4'),prepend=0).astype('<i4').tobytes()
 if __name__=="__main__":
     blob=b''; meta=[]
     for k,c in NOTSAG.items():
         V,N,F=build(c); ctr=(V.min(0)+V.max(0))/2; ctr[2]=0; V=V-ctr
         meta.append(dict(name=k,center=ctr.round(4).tolist(),verts=len(V),index=F.size,offset=len(blob)))
-        blob+=V.astype('<f4').tobytes()+N.astype('<f4').tobytes()+F.astype('<u4').tobytes(); print(k,len(V),len(F))
+        blob+=pack(V,N,F); print(k,len(V),len(F))
     open('public/models/logo.bin','wb').write(blob); json.dump(meta,open('public/models/logo.json','w')); print(len(blob)//1024,'KB')

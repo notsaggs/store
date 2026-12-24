@@ -8,7 +8,7 @@ export async function teeGeometry() {
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(b, m.verts * m.stride * 4, m.index), 1)); g.computeBoundingSphere(); return g
 }
 const loader = new THREE.TextureLoader(), cache = {}
-export const art = name => cache[name] ??= new Promise(res => loader.load(`${import.meta.env.BASE_URL}prints/${name}.webp`, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; res(t) }, undefined, () => res(new THREE.Texture())))
+export const art = name => cache[name] ??= new Promise(res => loader.load(`${import.meta.env.BASE_URL}prints/${name}.webp`, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const ok = () => res(t); t.image.decode ? t.image.decode().then(ok, ok) : ok() }, undefined, () => res(new THREE.Texture())))
 
 export async function teeMaterial(p, tile, mist) {
   const [front, back, label] = await Promise.all([art(p.front.art), art(p.back.art), art('wordmark')])
