@@ -14,7 +14,8 @@ html.boot{background:#dbe8f3;overflow:hidden}
 #load svg{width:clamp(150px,13vw,210px);overflow:visible;scale:1.5;transition:scale .9s cubic-bezier(.3,0,.2,1)}
 #load .ghost{fill:#1c3f73;opacity:.16}#load .fill{fill:url(#chrome);clip-path:inset(0 calc(100% - var(--load,.04)*100%) 0 0);transition:clip-path .35s ease-out}
 .boot #load{opacity:1;visibility:visible;transition:none}.boot #load svg{scale:1}
-.bar,.frame,.rail,main,footer{transition:opacity .9s .25s}.boot :is(.bar,.frame,.rail,main,footer){opacity:0;transition:none}
+.bar,.frame,.rail,main,footer{transition:opacity .9s .25s}/* almost invisible, not 0: this way the text is already drawn when the loading screen lifts */
+.boot :is(.bar,.frame,.rail,main,footer){opacity:.01;transition:none}
 body{font:400 clamp(16px,1.14vw,18.5px)/1.45 var(--body);font-stretch:88%;color:var(--ink);overflow-x:clip;transition:color .5s}
 
 /* the browser scrollbar is hidden; .rail replaces it on the page, dialogs get a slim one */

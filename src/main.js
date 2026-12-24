@@ -61,7 +61,12 @@ async function start() {
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => stage.resize(), 60) }); new ResizeObserver(() => stage.measure()).observe(document.body)
   let last = performance.now()
   const loop = now => { const dt = (now - last) / 1000; last = now; lenis?.raf(now); if (room?.zoomTo) room.zoom += (room.zoomTo - room.zoom) * Math.min(1, dt * 5); stage.frame(dt); if (scrollY < innerHeight) clock(); requestAnimationFrame(loop) }
-  await document.fonts?.ready; stage.measure(); stage.frame(.001); await frame(); last = performance.now(); loop(last); root.classList.remove('boot')
+  await document.fonts?.ready; stage.measure(); 
+  // the first frames are the slow ones (the graphics card is still setting up): draw them behind the loading logo and open once two in a row are quick.
+  // intro is moved ahead because at 0 the mist hides, and so skips, the clouds and the letters
+  const intro = stage.intro; stage.intro = .6
+  for (let n = 0, ok = 0; n < 12 && ok < 2; n++) { const t = performance.now(); stage.frame(.001); await frame(); await frame(); ok = performance.now() - t < 50 ? ok + 1 : 0 }
+  stage.intro = intro; stage.clouds.fresh = true; last = performance.now(); loop(last); root.classList.remove('boot')
   tees(sheets, idx).catch(fail)
   if (location.hash.length > 1 && $(location.hash)) scrollTo(location.hash)
   if (import.meta.env.DEV) { window.stage = stage; window.goTo = y => { lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : window.scrollTo(0, y) } }
