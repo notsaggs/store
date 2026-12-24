@@ -1,5 +1,5 @@
 import Lenis from 'lenis'
-import { Stage, calm } from './stage.js'
+import { Stage, calm, touch } from './stage.js'
 import { $, buildPage, buildDrop, buildCatalog, tickDrop, detailHtml, wire, thumbs } from './ui.js'
 import { products } from './data.js'
 import { phase, sky, wrap } from './hours.js'
@@ -9,10 +9,11 @@ const root = document.documentElement
 history.scrollRestoration = 'manual'
 const line = buildPage(); let lim = buildDrop(); buildCatalog(); tickDrop()
 
-const lenis = calm ? null : new Lenis({ lerp: .1, wheelMultiplier: .95 })
-const scrollTo = to => { const y = typeof to === 'number' ? to : to === '#top' ? 0 : $(to).getBoundingClientRect().top + scrollY + (to === '#drop' ? innerHeight * .12 : 0); lenis ? lenis.scrollTo(y, { duration: 1.6, force: true }) : window.scrollTo(0, y) }
+// Lenis only smooths the mouse wheel. Fingers get the phone's own scrolling: its listeners would make every swipe wait for the 3D
+const lenis = calm || touch ? null : new Lenis({ lerp: .1, wheelMultiplier: .95 })
+const scrollTo = to => { const y = typeof to === 'number' ? to : to === '#top' ? 0 : $(to).getBoundingClientRect().top + scrollY + (to === '#drop' ? innerHeight * .12 : 0); lenis ? lenis.scrollTo(y, { duration: 1.6, force: true }) : window.scrollTo({ top: y, behavior: calm ? 'auto' : 'smooth' }) }
 const rail = scrollbar({ marks: ['shop', 'drop', 'catalog', 'archive'], get: () => scrollY, to: (y, dragging) => lenis ? lenis.scrollTo(y, dragging ? { lerp: .28 } : { duration: 1.1 }) : window.scrollTo(0, y) })
-if (calm) addEventListener('scroll', rail.draw, { passive: true }); lenis?.on('scroll', rail.draw); rail.draw()
+if (!lenis) addEventListener('scroll', rail.draw, { passive: true }); lenis?.on('scroll', rail.draw); rail.draw()
 let stage = null, room = null
 const openDetail = async p => {
   const d = $('#detail'), body = $('#detail-body'); body.innerHTML = detailHtml(p); root.classList.add('in-room'); d.showModal(); lenis?.stop(); d.scrollTop = 0; $('.view', body).focus({ preventScroll: true })
@@ -31,7 +32,7 @@ async function start() {
   const views = await Promise.all(line.map(p => stage.addView(null, p, 'orbit'))); views.forEach(v => v.onpick = () => openDetail(v.p))
   stage.orbit = { el: orbitEl, views, active: 0, change(i) { sheets.forEach((s, k) => { s.inert = k !== i; s.style.setProperty('--d', k < i ? -1 : 1) }); idx.forEach((b, k) => b.setAttribute('aria-current', k === i)); orbitEl.setAttribute('aria-label', `${line[i].name}. Drag or use the left and right arrow keys to turn it.`) } }
   stage.grab(orbitEl, () => views[stage.orbit.active]); orbitEl.addEventListener('pointermove', () => orbitEl.classList.contains('used') && $('#orbit-pin').classList.add('used'))
-  const jump = i => scrollTo(stage.at.shop + (stage.shopH - innerHeight) * i / (line.length - 1)); idx.forEach((b, i) => b.addEventListener('click', () => jump(i)))
+  const jump = i => scrollTo(stage.at.shop + (stage.shopH - stage.vh) * i / (line.length - 1)); idx.forEach((b, i) => b.addEventListener('click', () => jump(i)))
   await Promise.all([mount('#drop-pair [data-tee]', 'pair'), mount('#grid [data-tee], #archive .grid:not(.ghosts) [data-tee]', 'grid'), mount('#archive .ghosts [data-tee]', 'ghost')])
   for (const v of stage.views) if (v.kind !== 'orbit') thumbs[v.p.id] = stage.still(v); for (const v of views) thumbs[v.p.id] ??= stage.still(v)
 
@@ -50,7 +51,7 @@ async function start() {
   const loop = now => { const dt = (now - last) / 1000; last = now; lenis?.raf(now); if (room?.zoomTo) room.zoom += (room.zoomTo - room.zoom) * Math.min(1, dt * 5); stage.frame(dt); if (scrollY < innerHeight) clock(); requestAnimationFrame(loop) }
   await document.fonts?.ready; stage.measure(); loop(last); root.classList.remove('boot')
   if (location.hash.length > 1 && $(location.hash)) scrollTo(location.hash)
-  if (import.meta.env.DEV) { window.stage = stage; window.goTo = y => { lenis?.scrollTo(y, { immediate: true, force: true }) } }
+  if (import.meta.env.DEV) { window.stage = stage; window.goTo = y => { lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : window.scrollTo(0, y) } }
 }
 start().catch(e => { console.error(e); stage = null; root.classList.remove('boot', 'in-room'); root.classList.add('no-gl'); root.dataset.tone = 'dark' })
 

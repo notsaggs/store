@@ -25,6 +25,7 @@ dialog,.items{scrollbar-width:thin;scrollbar-color:#7f93ad #0000}
 .in-room .rail{visibility:hidden}
 @media (pointer:coarse){.rail{pointer-events:none}.rail i{width:5px;left:10.5px}}
 #gl{position:fixed;inset:0;width:100%;height:100%;z-index:-1;display:block;transition:opacity .5s}
+.pic{position:absolute;pointer-events:none;max-width:none}
 .boot #gl{opacity:0}
 h2,.name,.bar,.price,.cta,.count,.clock,.filters,.hero-drop,.big,legend{font-family:var(--display)}
 h2{font-weight:600;line-height:1;letter-spacing:-.01em}
@@ -169,8 +170,19 @@ table{border-collapse:collapse;margin-top:22px;width:100%;max-width:430px;font-v
   .sheet{left:26px;right:62px;top:auto;bottom:calc(var(--inset) + 14px);transform:none}.sheet[inert]{transform:translateY(calc(var(--d,1)*30px))}
   .sheet .name{font-size:26px}.desc{margin-top:.6em;font-size:15px;line-height:1.38}.price{margin-top:.3em;font-size:1.15em}.sizes{margin-block:6px}
   .index{right:14px;top:auto;bottom:60px;translate:0}
-  .drop-pair,.grid:not(.ghosts),.room-in{grid-template-columns:minmax(0,1fr)}.drop-pair .view{height:min(62vh,110vw)}.drop,.catalog,.archive{padding-inline:26px}.ghosts .view{height:44vw}.grid{gap:6vh}
+  .drop-pair,.room-in{grid-template-columns:minmax(0,1fr)}.drop-pair .view{height:min(62vh,110vw)}.drop,.catalog,.archive{padding-inline:26px}.ghosts .view{height:44vw}
+  .grid:not(.ghosts){grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 18px}.grid article{display:flex;flex-direction:column}.grid .buy{margin-top:auto}
+  .grid .top-row{display:block}.grid .price{margin-top:5px}.grid .name{font-size:16.5px}.grid .top-row .price{font-size:16px}.grid .sizes{margin-left:-11px;gap:0}.grid .sizes label{min-width:0;flex:1;padding:0}
+  .grid .cta{width:100%;padding:0 8px}.grid .row{gap:2px}.grid .hint{margin-top:0;min-height:0}.archive{min-height:0;padding-bottom:10vh}
   .room .view{height:56dvh}.room .info{padding:0 18px 40px}.foot{padding-inline:26px;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:8px}
 }
 @media (max-height:700px) and (min-width:821px){.sheet .name{font-size:30px}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
+/* phones: shorter flight, no live blur over the 3D, page behind a dialog stays put */
+@media (pointer:coarse){
+  #gl{height:100lvh;bottom:auto}
+  html:has(dialog[open]){overflow:hidden}dialog{overscroll-behavior:contain}
+  .bar::before{backdrop-filter:none;background:#e2ecf5e6}html[data-tone=light] .bar::before{background:#111c46d9}
+  .sky .bar::before{opacity:0}
+  .hero{height:215vh}.orbit{height:330vh}footer{height:160vh}
+}

@@ -10,15 +10,17 @@ const { clamp, lerp, smoothstep: ss } = THREE.MathUtils
 const sat = x => clamp(x, 0, 1)
 const root = document.documentElement
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+export const touch = matchMedia('(pointer: coarse)').matches
 const small = matchMedia('(max-width: 820px)').matches || matchMedia('(pointer: coarse)').matches
 
 export class Stage {
   constructor(canvas) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.r = new THREE.WebGLRenderer({ canvas, alpha: touch, antialias: true, powerPreference: 'high-performance' })
     this.r.autoClear = false; this.r.toneMapping = THREE.NeutralToneMapping; this.r.setClearColor('#f0f6fb', 1)
     this.views = new Set(); this.base = 14.6; this.running = !calm; this.time = 0; this.mouse = new THREE.Vector2(); this.eye = new THREE.Vector2()
     this.room = 0; this.intro = calm ? 1 : 0; this.region = 'hero'; this.f = 0; this.slow = 0; this.fast = 0
-    this.tier = 'auto'; this.level = small ? 1 : 0
+    this.tier = 'auto'; this.level = small ? 1 : 0; this.turn = 0; this.moving = 0
+    if (touch) addEventListener('scroll', () => { this.moving = performance.now() }, { passive: true })
     addEventListener('pointermove', e => e.pointerType === 'mouse' && this.mouse.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1), { passive: true })
   }
   async load() {
@@ -40,29 +42,35 @@ export class Stage {
   drop(v) { this.sceneT.remove(v.mesh); v.mat.dispose(); this.views.delete(v) }
   // drag, flick and arrow keys turn a tee; a plain click calls view.onpick
   grab(el, get) {
-    let id = null, x, y, moved, last
-    el.addEventListener('pointerdown', e => { if (e.button) return; id = e.pointerId; x = e.clientX; y = e.clientY; moved = 0; last = e.timeStamp; const v = get(); v.drag = true; v.vy = 0; v.goal = null })
-    el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const v = get(), dx = e.clientX - x, dy = e.clientY - y; moved += Math.abs(dx) + Math.abs(dy); if (moved > 5 && !el.hasPointerCapture(id)) { el.setPointerCapture(id); el.classList.add('used') }
+    let id = null, x, y, moved, last, gliding
+    el.addEventListener('pointerdown', e => { if (e.button) return; id = e.pointerId; x = e.clientX; y = e.clientY; moved = 0; gliding = performance.now() - this.moving < 160; last = e.timeStamp; const v = get(); v.drag = true; v.vy = 0; v.goal = null })
+    el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const v = get(), dx = e.clientX - x, dy = e.clientY - y; moved += Math.abs(dx) + (e.pointerType === 'mouse' ? Math.abs(dy) : 0); if (moved > 5 && !el.hasPointerCapture(id)) { el.setPointerCapture(id); el.classList.add('used') }
       const k = 5.2 / Math.min(el.clientWidth, 700), dt = Math.max(1, e.timeStamp - last) / 1000; v.yaw += dx * k; v.vy = lerp(v.vy, dx * k / dt, .4); if (e.pointerType === 'mouse') v.pitch = clamp(v.pitch + dy * k * .5, -.55, .55); x = e.clientX; y = e.clientY; last = e.timeStamp })
-    const end = e => { if (e.pointerId !== id) return; id = null; const v = get(); v.drag = false; if (e.timeStamp - last > 90) v.vy = 0; if (moved <= 5 && e.type === 'pointerup') v.onpick?.() }
+    const end = e => { if (e.pointerId !== id) return; id = null; const v = get(); v.drag = false; if (e.timeStamp - last > 90) v.vy = 0 }
+    // opening on click, not on finger up: otherwise the same tap also presses whatever the detail view puts under it
+    el.addEventListener('click', () => { if (moved <= 5 && !gliding) get().onpick?.() })
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end)
     el.addEventListener('keydown', e => { const v = get(), d = { ArrowLeft: -.45, ArrowRight: .45 }[e.key]; if (d) { e.preventDefault(); v.goal = (v.goal ?? v.yaw) + d; el.classList.add('used') } else if (e.key === 'Enter' && v.onpick) { e.preventDefault(); v.onpick() } })
   }
   applyTier() {
     const l = this.tier === 'high' ? 0 : this.tier === 'low' ? 2 : this.level
-    this.clouds.scale = [.5, .36, .26][l]; this.clouds.march.u.uSteps.value = [80, 60, 46][l]; this.dpr = Math.min(devicePixelRatio, [1.75, 1.5, 1][l])
+    this.clouds.scale = [.5, .36, .26, .2][l]; this.clouds.march.u.uSteps.value = [80, 60, 46, 36][l]; this.dpr = Math.min(devicePixelRatio, [1.75, 1.5, 1.15, 1][l])
   }
   setTier(t) { this.tier = t; this.applyTier(); this.resize() }
   resize() {
+    // on phones the address bar slides in and out while scrolling: that is not a new layout, so nothing is rebuilt
+    if (touch && this.wide === innerWidth && this.dpr === this.was) return this.measure()
+    this.wide = innerWidth; this.was = this.dpr
     const w = this.w = innerWidth, h = this.h = this.r.domElement.clientHeight || innerHeight
     this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.clouds.resize(w * Math.min(this.dpr, 1.25), h * Math.min(this.dpr, 1.25)); this.measure()
   }
   measure() {
+    this.vh = touch ? document.querySelector('.hero-foot').offsetHeight : innerHeight
     const top = id => { const e = document.getElementById(id); return e ? e.getBoundingClientRect().top + scrollY : 1e9 }
     this.at = { shop: top('shop'), drop: top('drop'), cat: top('catalog'), end: top('end') }; this.shopH = document.getElementById('shop').offsetHeight
   }
   direct(dt) {
-    const y = scrollY, vh = innerHeight, a = this.at, c = this.cam, asp = this.w / this.h
+    const y = scrollY, vh = this.vh, a = this.at, c = this.cam, asp = this.w / this.h
     const hero = this.hero = sat(y / (a.shop - vh * .55)), shop = sat((y - a.shop) / (this.shopH - vh))
     const wd = ss((y + vh - a.drop) / vh, .0, .95), wc = ss((y + vh - a.cat) / vh, .05, .75), we = ss((y - a.end) / vh, -.28, .8)
     if (this.running && y < vh * .6 && !this.room) { const g = this.base; this.base = wrap(g + dt * (g > 17.2 && g < 19.8 || g > 5 && g < 7 ? .075 : g > 21.5 || g < 4 ? .42 : .22)) }
@@ -88,14 +96,15 @@ export class Stage {
     // text colour follows the light behind it
     const tone = sky.night > .5 || (this.clouds.mist < .5 && region !== 'end') ? 'light' : 'dark'
     if (root.dataset.tone !== tone) root.dataset.tone = tone
-    root.classList.toggle('past', hero > .55); root.style.setProperty('--hero', sat(1 - hero * 5).toFixed(3))
+    root.classList.toggle('past', hero > .55); root.classList.toggle('sky', this.clouds.mist < .8 && region !== 'drop'); root.style.setProperty('--hero', sat(1 - hero * 5).toFixed(3))
   }
   frame(dt) {
     dt = Math.min(dt, .05); this.time += dt; const { r, clouds, time: t } = this
     this.room = this.roomOpen ? Math.min(1, this.room + dt * 3.5) : Math.max(0, this.room - dt * 3.5)
     this.direct(dt)
     if (this.env.update()) this.sceneL.environment = this.sceneT.environment = this.env.texture
-    clouds.update(this.cam, calm ? 20 : 20 + t, dt, this.region !== 'drop' || this.level === 0)
+    clouds.update(this.cam, calm ? 20 : 20 + t, dt, this.level === 0 || this.region !== 'drop' && this.level < 2)
+    this.lights(); if (touch && !this.room) this.stampTees(dt, t)
     r.setViewport(0, 0, this.w, this.h); r.setScissorTest(false); r.clear()
     clouds.drawBack()
     if (this.showLogo) { r.clearDepth(); this.logo.mat.envMapIntensity = lerp(1.12, 1.9, sky.night); this.logo.update(t, this.open, 1); r.render(this.sceneL, this.cam) }
@@ -103,17 +112,41 @@ export class Stage {
     this.drawTees(dt, t)
     this.governor(dt)
   }
-  drawTees(dt, t) {
-    const { r } = this, n = sky.night
+  lights() {
+    const n = sky.night
     this.key.color.setRGB(1, 1, 1).lerp(sky.light, lerp(.45, .22, n)); this.key.intensity = lerp(2.7, 2.7, n); this.rim.color.copy(sky.light).lerp(sky.horizon, .4); this.rim.intensity = lerp(1.3, 4.4, n); this.fill.intensity = lerp(.55, .9, n)
+  }
+  pose(v, b, t) {
+    const e = calm ? 0 : (b.top + b.height / 2 - this.h / 2) / this.h
+    v.mesh.position.set(0, calm ? 0 : Math.sin(t * .8 + v.ph) * .07, 0); v.mesh.rotation.set(v.pitch + e * .22, v.yaw + Math.sin(t * .35 + v.ph) * (calm ? 0 : .06) + e * (v.kind === 'room' ? 0 : 1.5), 0)
+    v.mat.userData.u.uFog.value = v.kind === 'room' ? 1 - this.room : v.kind === 'ghost' ? .72 : 0
+  }
+  rest(v) { if (!v.drag) { v.yaw = 0; v.pitch = 0; v.vy = 0; v.goal = null } }
+  // Phones scroll the page on their own thread, so a tee drawn on the fixed canvas would trail behind its text.
+  // Here each tee is copied to a small canvas inside its own box: it scrolls glued to the page. One copy per frame.
+  stampTees(dt, t) {
+    const { r } = this, seen = []
+    for (const v of this.views) { if (v.kind === 'orbit' || v.kind === 'room') continue
+      const b = v.el.getBoundingClientRect(), pad = b.height * .3; if (b.bottom < -pad || b.top > this.h + pad || !b.width) { this.rest(v); if (v.pic?.width) v.pic.width = 0; continue }
+      this.move(v, dt); seen.push([v, b]) }
+    if (!seen.length) return
+    const empty = seen.find(([v]) => !v.pic?.width), [v, b] = empty || seen[this.turn++ % seen.length], { camT: c, dpr } = this
+    const W = Math.min(this.w, Math.round(b.width * 1.24)), H = Math.min(this.h, Math.round(b.height * 1.24)), px = (W - b.width) / 2, py = (H - b.height) / 2, pw = Math.round(W * dpr), ph = Math.round(H * dpr)
+    if (!v.pic) { v.pic = document.createElement('canvas'); v.pic.className = 'pic'; v.pen = v.pic.getContext('2d'); v.el.append(v.pic) }
+    if (v.pic.width !== pw || v.pic.height !== ph) { v.pic.width = pw; v.pic.height = ph; v.pic.style.cssText = `left:${-px}px;top:${-py}px;width:${W}px;height:${H}px` }
+    this.pose(v, b, t); r.setScissorTest(true); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setClearColor('#000', 0); r.clear()
+    this.shoot(b, [v.mesh], v.zoom * (v.kind === 'grid' ? 1.04 : 1), v, 0, [W, H, px, py])
+    v.pen.clearRect(0, 0, pw, ph); v.pen.drawImage(r.domElement, 0, r.domElement.height - ph, pw, ph, 0, 0, pw, ph)
+    r.setClearColor('#f0f6fb', 1); r.setScissorTest(false)
+  }
+  drawTees(dt, t) {
+    const { r } = this
     r.setScissorTest(true)
     for (const v of this.views) {
-      if (v.kind === 'orbit') continue
+      if (v.kind === 'orbit' || touch && v.kind !== 'room') continue
       if ((v.kind === 'room') !== (this.room > 0)) { if (v.kind !== 'room') continue }
-      this.move(v, dt); const b = v.el.getBoundingClientRect(); const pad = b.height * .15; if (b.bottom < -pad || b.top > this.h + pad || !b.width) { if (!v.drag) { v.yaw = 0; v.pitch = 0; v.vy = 0; v.goal = null } v.alive = 0; continue }
-      v.alive = Math.min(1, v.alive + dt * 1.6); const c = (b.top + b.height / 2 - this.h / 2) / this.h, e = calm ? 0 : c
-      v.mesh.position.set(0, calm ? 0 : Math.sin(t * .8 + v.ph) * .07, 0); v.mesh.rotation.set(v.pitch + e * .22, v.yaw + Math.sin(t * .35 + v.ph) * (calm ? 0 : .06) + e * (v.kind === 'room' ? 0 : 1.5), 0)
-      v.mat.userData.u.uFog.value = v.kind === 'room' ? 1 - this.room : v.kind === 'ghost' ? .72 : 0
+      this.move(v, dt); const b = v.el.getBoundingClientRect(); const pad = b.height * .15; if (b.bottom < -pad || b.top > this.h + pad || !b.width) { this.rest(v); continue }
+      this.pose(v, b, t)
       this.shoot(b, [v.mesh], v.zoom * (v.kind === 'grid' ? 1.04 : 1.0), v)
     }
     const o = this.orbit; if (o && !this.room) {
@@ -129,11 +162,11 @@ export class Stage {
     if (v.goal != null) { v.yaw = lerp(v.yaw, v.goal, 1 - Math.exp(-dt * 7)); if (Math.abs(v.goal - v.yaw) < .002) v.goal = null }
     if (!v.drag) { v.yaw += v.vy * dt; v.vy *= Math.exp(-dt * 2.6); v.pitch *= Math.exp(-dt * 2.2) }
   }
-  shoot(b, meshes, zoom, v, away = 0) {
+  shoot(b, meshes, zoom, v, away = 0, pic) {
     const { r, camT: c } = this, asp = b.width / b.height, th = Math.tan(c.fov * Math.PI / 360); c.aspect = asp
     c.position.set(0, v?.kind === 'orbit' && !small ? .42 : -.12, Math.max(8.7 / 2 / th, 8.0 / 2 / th / asp) / zoom + 1.2)
     // every tee is framed by its box but drawn over the whole screen, so no edge can ever cut it
-    if (v) { c.setViewOffset(b.width, b.height, -b.left, -b.top, this.w, this.h); b = { left: 0, bottom: this.h, width: this.w, height: this.h } } else c.clearViewOffset()
+    if (pic) { const [W, H, px, py] = pic; c.setViewOffset(b.width, b.height, -px, -py, W, H); b = { left: 0, bottom: this.h, width: W, height: H } } else if (v) { c.setViewOffset(b.width, b.height, -b.left, -b.top, this.w, this.h); b = { left: 0, bottom: this.h, width: this.w, height: this.h } } else c.clearViewOffset()
     const y = this.h - b.bottom; r.setViewport(b.left, y, b.width, b.height); r.setScissor(b.left, y, b.width, b.height); r.clearDepth()
     for (const m of meshes) m.visible = true
     this.blob.position.set(0, -4.15, 0); this.blob.scale.set(6.2, .62, 1); this.blob.material.uniforms.a.value = (v?.kind === 'ghost' ? .12 : v?.kind === 'room' ? .35 : .42) * (1 - sky.night * .5) * sat(1 - away * 2) 
@@ -150,6 +183,6 @@ export class Stage {
   governor(dt) {
     if (this.tier !== 'auto' || document.hidden || this.time < 4) return
     this.slow = dt > .024 ? this.slow + 1 : Math.max(0, this.slow - .6)
-    if (this.slow > 45 && this.level < 2) { this.level++; this.slow = 0; this.applyTier(); this.resize() }
+    if (this.slow > (touch ? 24 : 45) && this.level < (touch ? 3 : 2)) { this.level++; this.slow = 0; this.applyTier(); this.resize() }
   }
 }
