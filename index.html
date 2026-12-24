@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-tone="light" class="boot">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>NOTSAG</title>
+  <meta name="description" content="NOTSAG. Heavyweight graphic tees in liquid chrome, sold from above the clouds.">
+  <meta name="theme-color" content="#1356ae">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="frame" aria-hidden="true"></div>
+  <a class="skip" href="#catalog">Skip to the catalog</a>
+
+  <header class="bar">
+    <nav aria-label="Main"><a href="#catalog">Shop</a><a href="#drop">Drop</a><a href="#archive">Archive</a></nav>
+    <div class="tools">
+      <button type="button" data-open="bag">Cart (<span id="count">0</span>)</button>
+      <button type="button" class="ico" data-open="search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+      <button type="button" class="ico" data-open="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 9h18M3 15h18"/></svg></button>
+    </div>
+  </header>
+
+  <main id="page">
+    <section id="top" class="hero">
+      <h1 class="vh">NOTSAG</h1>
+      <div class="hero-foot">
+        <a class="hero-drop" href="#drop"><b id="hero-drop-name"></b><span id="hero-drop-time"></span></a>
+        <div class="clock">
+          <button type="button" class="ico" id="play" aria-label="Pause the sky"><svg viewBox="0 0 24 24"><path class="pause" d="M8 5v14M16 5v14"/><path class="go" d="m8 5 11 7-11 7z"/></svg></button>
+          <div class="arc">
+            <svg viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true"><path class="hz" d="M0 30H240"/><path class="wave" d=""/></svg><i id="sun"></i>
+            <input id="hour" type="range" min="0" max="24" step="0.05" aria-label="Time of day in the sky">
+          </div>
+          <output id="time" for="hour"></output>
+          <button type="button" class="txt" id="now">Use my time</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="shop" class="orbit" aria-label="Collection in 3D"><div class="pin" id="orbit-pin"></div></section>
+
+    <section id="drop" class="drop">
+      <div class="drop-head">
+        <h2 id="drop-title"></h2>
+        <p id="drop-copy"></p>
+        <div id="countdown" class="count" role="timer"></div>
+      </div>
+      <div class="drop-pair" id="drop-pair"></div>
+    </section>
+
+    <section id="catalog" class="catalog">
+      <div class="cat-head"><h2>All tees</h2><div class="filters" id="filters" role="group" aria-label="Filter tees"></div></div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section id="archive" class="archive"><h2>Archive</h2><div id="archive-body"></div></section>
+  </main>
+
+  <footer id="end"><div class="foot"><nav aria-label="Footer"><a href="#catalog">Shop</a><a href="#drop">Drop</a><a href="#archive">Archive</a><span id="social"></span></nav><p>© <span id="year"></span> NOTSAG</p></div></footer>
+
+  <dialog id="bag" class="side" aria-labelledby="bag-t"><form method="dialog"><h2 id="bag-t">Your cart</h2><button class="ico" aria-label="Close cart"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form><div id="bag-body"></div></dialog>
+  <dialog id="search" class="top" aria-label="Search"><form method="dialog"><input id="q" type="text" inputmode="search" enterkeyhint="search" placeholder="Search tees" aria-label="Search tees" autocomplete="off"><button class="ico" aria-label="Close search"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form><ul id="found"></ul></dialog>
+  <dialog id="menu" class="side" aria-labelledby="menu-t"><form method="dialog"><h2 id="menu-t">Menu</h2><button class="ico" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+    <nav class="big" aria-label="Menu"><a href="#catalog">Shop</a><a href="#drop">Drop</a><a href="#archive">Archive</a></nav>
+    <label class="opt">Sky detail<select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label></dialog>
+  <dialog id="detail" class="room" aria-labelledby="d-name"><div id="detail-body"></div></dialog>
+  <p class="vh" id="live" role="status"></p>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
